@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from skyfield.timelib import Time
-import numpy as np
 from skyfield.api import EarthSatellite
 from satpass.geometry import look_angles, time_grid
 
@@ -24,12 +23,18 @@ def _elevation_at(sat, station, t) -> float:
 
 
 def _peak_in(sat, station, a, b):
-    """Highest point between a and b, found by sampling every 10 s."""
-    hours = (b.tt - a.tt) * 24.0
-    t = time_grid(a.ts, a, hours=hours, step_s=10.0)
-    el, _, _ = look_angles(sat, station, t)
-    i = int(np.argmax(el))
-    return t[i], float(el[i])
+    """Highest point in [a, b], taken at an endpoint.
+
+    Called only when find_events reported no culmination inside [a, b],
+    so el(t) is monotonic there and the maximum is at a or b.
+    """
+    el_a = _elevation_at(sat, station, a)
+    el_b = _elevation_at(sat, station, b)
+
+    if el_a >= el_b:
+        return a, el_a
+
+    return b, el_b
 
 
 def _make_pass(sat, station, aos, tca, los, aos_clipped, los_clipped):

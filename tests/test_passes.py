@@ -48,3 +48,18 @@ def test_pass_clipped_at_window_start(iss_setup, iss_passes_24h):
     assert len(clipped) == 1
     assert clipped[0].aos_clipped
     assert not clipped[0].los_clipped
+
+def test_pass_clipped_at_window_end(iss_setup, iss_passes_24h):
+    ts, sat, station = iss_setup
+    first = iss_passes_24h[0]
+
+    t0 = ts.tt_jd(first.aos.tt - 600 / 86400)
+    mid = (first.aos.tt + first.tca.tt) / 2
+    t1 = ts.tt_jd(mid)
+
+    clipped = find_events(sat, station, t0, t1)
+
+    assert len(clipped) == 1
+    assert not clipped[0].aos_clipped
+    assert clipped[0].los_clipped
+    assert clipped[0].aos.tt <= clipped[0].tca.tt <= clipped[0].los.tt
