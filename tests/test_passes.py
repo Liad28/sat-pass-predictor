@@ -1,4 +1,4 @@
-from satpass.passes import find_events, Pass
+from satpass.passes import find_events, Pass, format_pass_table
 from pathlib import Path
 
 import pytest
@@ -63,3 +63,16 @@ def test_pass_clipped_at_window_end(iss_setup, iss_passes_24h):
     assert not clipped[0].aos_clipped
     assert clipped[0].los_clipped
     assert clipped[0].aos.tt <= clipped[0].tca.tt <= clipped[0].los.tt
+
+def test_table_has_row_per_pass(iss_passes_24h):
+    table = format_pass_table(iss_passes_24h)
+    lines = table.splitlines()
+
+    assert len(lines) == len(iss_passes_24h) + 1
+
+
+def test_table_empty():
+    table = format_pass_table([])
+    lines = table.splitlines()
+
+    assert len(lines) == 1

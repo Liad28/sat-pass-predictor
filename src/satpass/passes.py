@@ -71,3 +71,31 @@ def find_events(sat: EarthSatellite, station, t0, t1, min_el_deg=10.0) -> list[P
                        note["aos_clipped"], True)
         )
     return passes
+
+def format_pass_table(passes: list[Pass]) -> str:
+    """Format satellite passes as a UTC table."""
+    lines = [
+        f"{'Date':<10}  {'AOS':<9}  {'TCA':<8}  {'LOS':<9}  "
+        f"{'Dur[min]':>8}  {'MaxEl[deg]':>10}"
+    ]
+
+    for p in passes:
+        date = p.aos.utc_strftime("%Y-%m-%d")
+
+        aos = p.aos.utc_strftime("%H:%M:%S")
+        tca = p.tca.utc_strftime("%H:%M:%S")
+        los = p.los.utc_strftime("%H:%M:%S")
+
+        if p.aos_clipped:
+            aos += "*"
+        if p.los_clipped:
+            los += "*"
+
+        duration = (p.los.tt - p.aos.tt) * 1440
+
+        lines.append(
+            f"{date:<10}  {aos:<9}  {tca:<8}  {los:<9}  "
+            f"{duration:8.1f}  {p.max_el_deg:10.1f}"
+        )
+
+    return "\n".join(lines)
