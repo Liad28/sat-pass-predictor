@@ -31,5 +31,25 @@ Times UTC. Δ = Heavens-Above − code [s]. Heavens-Above gives max elevation in
   (frames, station, event finding, threshold), not the prediction accuracy.
 
 ## Follow-up: prediction accuracy
-Re-run on 2026-12-10 with a fresh TLE and compare pass 5 to the prediction above
-(TLE age 6.6 d vs hours). The difference estimates the along-track error from drag.
+Re-run on 2026-12-09 10:02 UTC with a fresher TLE (epoch 2026-12-08 20:58 UTC,
+`data/tle_archive/25544_2026-12-09.txt`) and compared pass 5 with the prediction above.
+The fresh TLE serves as a proxy for the true orbit.
+
+| Event | Old TLE (6.60 d at TCA) | Fresh TLE (1.64 d at TCA) | Δ = fresh − old |
+|-------|-------------------------|---------------------------|-----------------|
+| AOS | 12:11:57 | 12:11:52 | −5 s |
+| TCA | 12:15:17 | 12:15:11 | −6 s |
+| LOS | 12:18:35 | 12:18:30 | −5 s |
+| Max el | 89.9° | 89.6° | −0.3° |
+
+- **Along-track:** ΔTCA ≈ −6 s → δs ≈ v·|Δt| ≈ 7.66 km/s × 6 s ≈ 46 km
+  (±8 km from the 1 s display resolution), i.e. ~7 km/day averaged over 6.6 d.
+- **Sign:** the fresh TLE puts the ISS *ahead* of the old prediction. The orbit decayed faster
+  than the old element set's drag terms implied (smaller a → shorter period → time gained each
+  orbit). A reboost between the two epochs would give the opposite sign.
+- **Cross-track:** the 0.3° drop in max elevation near zenith (range ≈ 420 km) corresponds to
+  ≈ 2 km, comparable to Earth's rotation during the 6 s timing shift (≈ 2.4 km at 32° N).
+  Cross-track error is therefore ≲ 2 km, an order of magnitude below along-track.
+- **Caveats:** single pass; the fresh TLE is itself 1.6 d old at TCA, so this measures the old
+  TLE against a newer one, not against truth. A systematic error-vs-age study from the TLE
+  archive is planned.
