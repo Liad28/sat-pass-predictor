@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import datetime as dt
+import time
+import urllib.error
 import urllib.request
 import warnings
 from pathlib import Path
@@ -16,12 +18,36 @@ class StaleTLEWarning(UserWarning):
     """The TLE epoch is far enough from the prediction time to degrade accuracy."""
 
 
-def fetch_tle_text(norad_id: int, timeout: float = 15.0) -> str:
-    """Return the raw 3-line TLE text for one NORAD ID from the CelesTrak GP API."""
+def fetch_tle_text(norad_id: int, timeout: float = 15.0, *, attempts: int = 3,
+                   base_delay_s: float = 1.0, sleep=time.sleep) -> str:
+    """Return the raw 3-line TLE text for one NORAD ID from the CelesTrak GP API.
+
+    `timeout` (s) applies to each attempt. Transient failures are retried up to
+    `attempts` times in total: HTTP 5xx, URLError that is not an HTTPError
+    (DNS, connection refused, ...), and TimeoutError (e.g. a timeout during
+    resp.read(), which is not wrapped in URLError). Between attempts k and k+1
+    (k from 0) it calls sleep(base_delay_s * 2**k); no sleep after the last one.
+    HTTP 4xx (including 429) and the "no TLE" ValueError are raised at once.
+    After the last failed attempt the last exception is re-raised.
+    """
     url = GP_URL.format(norad=int(norad_id))
     req = urllib.request.Request(url, headers={"User-Agent": "satpass/0.1"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        text = resp.read().decode("ascii").strip()
+    for k in range(attempts):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                text = resp.read().decode("ascii").strip()
+            break
+        # HTTPError subclasses URLError, so it must be caught first
+        except urllib.error.HTTPError as exc:
+            if exc.code < 500:
+                raise
+            last_exc = exc
+        except (urllib.error.URLError, TimeoutError) as exc:
+            last_exc = exc
+        if k < attempts - 1:
+            sleep(base_delay_s * 2**k)
+    else:
+        raise last_exc
     # CelesTrak answers 200 with a plain-text message when the ID is unknown
     if not text.splitlines() or not text.splitlines()[-1].startswith("2 "):
         raise ValueError(f"No TLE returned for NORAD {norad_id}: {text[:80]!r}")

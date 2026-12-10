@@ -1,10 +1,13 @@
+import urllib.error
+import urllib.request
 import warnings
 from pathlib import Path
 
 import pytest
 from skyfield.api import load
 
-from satpass.tle import StaleTLEWarning, archive_tle, check_tle_age, parse_tle_text, tle_age_days
+from satpass.tle import (StaleTLEWarning, archive_tle, check_tle_age, fetch_tle_text,
+                         parse_tle_text, tle_age_days)
 
 DATA = Path(__file__).parent / "data" / "iss_2014-01-20.txt"
 ts = load.timescale()
@@ -48,3 +51,89 @@ def test_archive_filename(tmp_path):
     p = archive_tle(DATA.read_text(), 25544, tmp_path, date=dt.date(2026, 11, 6))
     assert p.name == "25544_2026-11-06.txt"
     assert p.read_text().startswith("ISS (ZARYA)")
+
+
+# --- fetch_tle_text retry (no network, no real sleeping) ---
+
+class _FakeResponse:
+    def __init__(self, body: bytes):
+        self._body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        return self._body
+
+
+def _http_error(code):
+    return urllib.error.HTTPError("https://example.invalid", code, "err", None, None)
+
+
+@pytest.fixture
+def fake_net(monkeypatch):
+    """Patch urllib.request.urlopen with a scripted sequence of outcomes.
+
+    Each outcome is an exception (raised) or the string "ok" (returns the ISS TLE).
+    Returns (set_outcomes, calls, delays, sleep).
+    """
+    outcomes, calls, delays = [], [], []
+    body = DATA.read_text().encode("ascii")
+
+    def fake_urlopen(req, timeout=None):
+        calls.append(req)
+        outcome = outcomes.pop(0)
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return _FakeResponse(body)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    return outcomes.extend, calls, delays, delays.append
+
+
+def test_fetch_retries_500_then_succeeds(fake_net):
+    script, calls, delays, sleep = fake_net
+    script([_http_error(500), "ok"])
+    text = fetch_tle_text(25544, sleep=sleep)
+    assert text == DATA.read_text().strip()
+    assert len(calls) == 2
+    assert delays == [1.0]
+
+
+def test_fetch_500_three_times_raises(fake_net):
+    script, calls, delays, sleep = fake_net
+    script([_http_error(500)] * 3)
+    with pytest.raises(urllib.error.HTTPError) as info:
+        fetch_tle_text(25544, sleep=sleep)
+    assert info.value.code == 500
+    assert len(calls) == 3
+    assert delays == [1.0, 2.0]
+
+
+def test_fetch_404_raises_without_retry(fake_net):
+    script, calls, delays, sleep = fake_net
+    script([_http_error(404)])
+    with pytest.raises(urllib.error.HTTPError) as info:
+        fetch_tle_text(25544, sleep=sleep)
+    assert info.value.code == 404
+    assert len(calls) == 1
+    assert delays == []
+
+
+def test_fetch_retries_urlerror_then_succeeds(fake_net):
+    script, calls, delays, sleep = fake_net
+    script([urllib.error.URLError("connection refused"), "ok"])
+    assert fetch_tle_text(25544, sleep=sleep) == DATA.read_text().strip()
+    assert len(calls) == 2
+    assert delays == [1.0]
+
+
+def test_fetch_retries_timeout_then_succeeds(fake_net):
+    script, calls, delays, sleep = fake_net
+    script([TimeoutError("read timed out"), "ok"])
+    assert fetch_tle_text(25544, sleep=sleep) == DATA.read_text().strip()
+    assert len(calls) == 2
+    assert delays == [1.0]
